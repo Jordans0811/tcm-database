@@ -41,6 +41,11 @@
       }
       .hub-card-title { font-size: 15px; font-weight: 800; color: #cc5500; margin-bottom: 2px; }
       .hub-card-sub { font-size: 12px; color: #666; line-height: 1.3; }
+      .hub-paused-pill {
+        display: none; margin-top: 6px; padding: 4px 8px; border-radius: 7px;
+        background: rgba(0, 122, 255, 0.1); border: 1px solid rgba(0, 122, 255, 0.28);
+        color: #007aff; font-size: 11.5px; font-weight: 700; line-height: 1.3;
+      }
 
       .hub-readiness-summary { cursor: pointer; user-select: none; }
       .hub-readiness-details {
@@ -283,6 +288,8 @@
         .hub-card-icon { background: #1c1c1e; }
         .hub-card-title { color: #ff9f0a; }
         .hub-card-sub { color: #aeaeb2; }
+        .hub-paused-pill { background: rgba(10, 132, 255, 0.18); border-color: rgba(10, 132, 255, 0.4); color: #64b5f6; }
+        #qzResumeDetails { background: rgba(10, 132, 255, 0.18) !important; border-color: rgba(10, 132, 255, 0.4) !important; color: #e5e5ea !important; }
         .hub-track-box, .hub-weak-row { background: #2c2c2e; border-color: #38383a; color: #f2f2f7; }
         .hub-prog-track { background: #3a3a3c; }
         .hub-prog-fill.hy { background: #ff9f0a; }
@@ -332,25 +339,28 @@
 
           <button class="hub-card-btn" onclick="closeToolsHubModal(); openQuizModal('patterns');">
             <div class="hub-card-icon">☯️</div>
-            <div>
+            <div style="flex:1; min-width:0;">
               <div class="hub-card-title">Pattern Differentiation Quiz</div>
               <div class="hub-card-sub" id="hubPatternCountSub">Vignettes, Triads, Sibling Diff, Tongue/Pulse, Rx Rationales & Evolution</div>
+              <div class="hub-paused-pill" id="hubPaused_patterns"></div>
             </div>
           </button>
 
           <button class="hub-card-btn" onclick="closeToolsHubModal(); openQuizModal('clinical_points');">
             <div class="hub-card-icon">⚡</div>
-            <div>
+            <div style="flex:1; min-width:0;">
               <div class="hub-card-title">Actions & Indications Quiz</div>
               <div class="hub-card-sub">Point differentiation, Odd-Indication-Out, Combinations & FITB</div>
+              <div class="hub-paused-pill" id="hubPaused_clinical_points"></div>
             </div>
           </button>
 
           <button class="hub-card-btn" onclick="closeToolsHubModal(); openQuizModal('location');">
             <div class="hub-card-icon">📍</div>
-            <div>
+            <div style="flex:1; min-width:0;">
               <div class="hub-card-title">Point Location Quiz</div>
               <div class="hub-card-sub">Standard MCQ & Level 1–4 Fill-in-the-Blank (Cun, Anatomy, Landmarks)</div>
+              <div class="hub-paused-pill" id="hubPaused_location"></div>
             </div>
           </button>
 
@@ -558,11 +568,13 @@
       <div id="quizResumeModal" onclick="if(event.target===this) document.getElementById('quizResumeModal').style.display='none'">
         <div class="modal-content" style="max-width:360px; text-align:center; padding:24px 20px;">
           <h3 class="modal-title" style="margin-bottom:6px;">Resume Quiz?</h3>
-          <p style="color:#8e8e93; font-size:13.5px; margin:0 0 14px 0;">You have an unfinished session in this quiz track.</p>
-          <div id="qzResumeStatsText" style="font-size:17px; font-weight:800; color:#cc5500; margin-bottom:18px;"></div>
+          <p style="color:#8e8e93; font-size:13.5px; margin:0 0 12px 0;">You have an unfinished session in this quiz track.</p>
+          <div id="qzResumeStatsText" style="font-size:17px; font-weight:800; color:#cc5500; margin-bottom:10px;"></div>
+          <div id="qzResumeDetails" style="display:none; text-align:left; font-size:12px; line-height:1.45; color:#666; background:rgba(0,122,255,0.08); border:1px solid rgba(0,122,255,0.22); border-radius:8px; padding:8px 10px; margin-bottom:14px;"></div>
           <div class="modal-buttons" style="display:flex; flex-direction:column; gap:10px;">
             <button class="save-btn" style="width:100%; background:#007aff; box-shadow:0 4px 10px rgba(0,122,255,0.3);" onclick="confirmResumeQuizSession()">▶️ Resume Session</button>
             <button class="save-btn" style="width:100%; background:#ff9f0a; box-shadow:0 4px 10px rgba(255,159,10,0.3);" onclick="abandonSavedQuizSession()">🔄 Start Fresh</button>
+            <div style="font-size:11px; color:#8e8e93; margin-top:-2px;">Start Fresh keeps your saved settings &amp; starts a new batch.</div>
           </div>
         </div>
       </div>
@@ -1513,13 +1525,7 @@
     if (typeof closeBottomSheet === "function") closeBottomSheet();
     pullQuizLedgerFromCloud(false);
 
-    const patternCount = (typeof points !== "undefined" ? points : []).filter(
-      p => p["Clinical Manifestations"] && String(p["Clinical Manifestations"]).trim() !== ""
-    ).length;
     const subEl = document.getElementById("hubPatternCountSub");
-    if (subEl && patternCount > 0) {
-      subEl.textContent = `${patternCount} patterns • Vignettes, Triads, Sibling Diff, Pathology, Tongue/Pulse & Rx Rationales`;
-    }
 
     const banner = document.getElementById("hubReadinessBanner");
     if (banner && typeof points !== "undefined") {
@@ -1527,6 +1533,7 @@
       let srsDue = 0, srsTotal = 0, leechCount = 0;
       const leechItems = [];
       const pointsById = new Map();
+      const srsSeenKeys = new Set();
 
       const trackMeta = [
         { key: "patterns", icon: "☯️", label: "Patterns", data: loadQuizMastery("patterns"), skills: loadQuizSkills("patterns"), ids: new Set(), hyIds: new Set() },
@@ -1572,6 +1579,9 @@
                 ? getSrsKey(sec.label, mode)
                 : (mode === "standard" ? sec.label : (mode === "back" ? `${sec.label} [Back]` : `${sec.label} [Img]`));
               if (!srs.hasOwnProperty(sKey)) return;
+              const cardSrsKey = sn + "||" + sKey;
+              if (srsSeenKeys.has(cardSrsKey)) return;
+              srsSeenKeys.add(cardSrsKey);
               const st = typeof getVirtualSRS === "function" ? getVirtualSRS(p, sKey) : srs[sKey];
               if (st && Array.isArray(st)) {
                 srsTotal++;
@@ -1586,6 +1596,9 @@
           });
         } catch (e) {}
       });
+      if (subEl && trackMeta[0].ids.size > 0) {
+        subEl.textContent = `${trackMeta[0].ids.size} patterns • Vignettes, Triads, Sibling Diff, Pathology, Tongue/Pulse & Rx Rationales`;
+      }
       leechItems.sort((a, b) => b.lapses - a.lapses);
 
       const channelWeakMap = {};
@@ -1612,9 +1625,9 @@
           if (isCardCurrentlyWeak(st)) {
             weakCount++;
             const pt = pointsById.get(id);
-            const chShort = (pt && (pt["Channel Short Name"] || pt[" Channel Short Name"] || pt["Channel Full Name"])) || "Other";
-            const chFull = (pt && (pt["Channel Full Name"] || pt[" Channel Full Name"])) || "Other";
-            const cKey = tm.key + "||" + chFull;
+            const chFull = String((pt && (pt["Channel Full Name"] || pt[" Channel Full Name"])) || "Other").trim();
+            const chShort = String((pt && (pt["Channel Short Name"] || pt[" Channel Short Name"] || chFull)) || "Other").trim();
+            const cKey = tm.key + "||" + chFull + "||" + chShort;
             if (!channelWeakMap[cKey]) {
               channelWeakMap[cKey] = { track: tm.key, icon: tm.icon, chShort, chFull, count: 0 };
             }
@@ -1704,13 +1717,14 @@
       const weakChannelsHtml = weakChannels.length > 0
         ? weakChannels.slice(0, 8).map(w => {
             const safeChan = w.chFull.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "&quot;");
+            const safeChanShort = w.chShort.replace(/\\/g, "\\\\").replace(/'/g, "\\'").replace(/"/g, "&quot;");
             return `
               <div class="hub-weak-row">
                 <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700;">
                   ${w.icon} ${escapeHTML(w.chShort)} <span style="color:#ff3b30;">(${w.count} active)</span>
                 </span>
-                <button type="button" class="hub-mini-btn" onclick="event.stopPropagation(); focusChannelOnMainScreen('${w.track}', '${safeChan}')" title="Show only active weak cards from this channel on main screen">🔍 View</button>
-                <button type="button" class="hub-mini-btn primary" onclick="event.stopPropagation(); drillChannelInQuiz('${w.track}', '${safeChan}')" title="Quiz only active weak cards from this channel against close siblings">🎯 Drill</button>
+                <button type="button" class="hub-mini-btn" onclick="event.stopPropagation(); focusChannelOnMainScreen('${w.track}', '${safeChan}', '${safeChanShort}')" title="Show only active weak cards from this channel on main screen">🔍 View</button>
+                <button type="button" class="hub-mini-btn primary" onclick="event.stopPropagation(); drillChannelInQuiz('${w.track}', '${safeChan}', '${safeChanShort}')" title="Quiz only active weak cards from this channel against close siblings">🎯 Drill</button>
               </div>
             `;
           }).join("")
@@ -1746,7 +1760,7 @@
           }).join("")
         : `<div style="font-size:12px; color:#8e8e93;">No SRS leeches (4+ lapses).</div>`;
 
-      const topMissedIdsForCompare = activeWeakList.slice(0, 10).map(i => i.id);
+      const topMissedIdsForCompare = [...new Set(activeWeakList.map(i => i.id))].slice(0, 10);
       const safeTopCompareArg = JSON.stringify(topMissedIdsForCompare).replace(/"/g, "&quot;");
       const wasOpen = window._hubReadinessExpanded === true;
 
@@ -1790,6 +1804,30 @@
           </div>
         </div>
       `;
+
+      ["patterns", "clinical_points", "location"].forEach(trk => {
+        const pill = document.getElementById(`hubPaused_${trk}`);
+        if (!pill) return;
+        let shown = false;
+        try {
+          const raw = localStorage.getItem(`tcmQuizState_${trk}`);
+          if (raw) {
+            const st = JSON.parse(raw);
+            const pendingCount = (st.remainingIds ? st.remainingIds.length : 0) + (st.currentTargetId ? 1 : 0);
+            if (st.totalAnswered > 0 && pendingCount > 0) {
+              const pct = Math.round(((st.score || 0) / st.totalAnswered) * 100);
+              const meta = formatPausedQuizMeta(st, pointsById);
+              pill.innerHTML = `<div>⏸️ Paused • ${pendingCount} left (${st.score || 0}/${st.totalAnswered} • ${pct}%)</div><div style="opacity:0.85; font-weight:600; margin-top:2px;">${escapeHTML(meta.compact)}</div>`;
+              pill.style.display = "block";
+              shown = true;
+            }
+          }
+        } catch (e) {}
+        if (!shown) {
+          pill.innerHTML = "";
+          pill.style.display = "none";
+        }
+      });
     }
 
     document.getElementById("toolsHubModal").style.display = "flex";
@@ -1865,26 +1903,40 @@
     }
   };
 
-  window.drillChannelInQuiz = function (track, channelFullName) {
+  window.drillChannelInQuiz = function (track, channelFullName, channelShortName = "") {
     closeToolsHubModal();
     injectQuizHubDOM();
     if (typeof closeBottomSheet === "function") closeBottomSheet();
     document.getElementById("quizModal").style.display = "flex";
     switchQuizTrack(track, true);
     document.getElementById("quizResumeModal").style.display = "none";
-    let matched = trackEligiblePoints.filter(p => (p["Channel Full Name"] || p[" Channel Full Name"] || "Other") === channelFullName);
-    if (matched.length === 0 && typeof points !== "undefined") {
-      const rawIds = new Set(
-        points
-          .filter(p => (p["Channel Full Name"] || p[" Channel Full Name"] || "Other") === channelFullName)
-          .map(p => p["Short Name"])
-      );
-      matched = trackEligiblePoints.filter(p => rawIds.has(p["Short Name"]));
+    const targetFull = String(channelFullName || "Other").trim();
+    const targetShort = String(channelShortName || "").trim();
+    const matchesChannel = p => {
+      const chFull = String(p["Channel Full Name"] || p[" Channel Full Name"] || "Other").trim();
+      const chShort = String(p["Channel Short Name"] || p[" Channel Short Name"] || chFull || "Other").trim();
+      if (chFull !== targetFull) return false;
+      return !targetShort || chShort === targetShort;
+    };
+    let matched = trackEligiblePoints.filter(matchesChannel);
+    if (typeof points !== "undefined") {
+      const seenFirst = new Set();
+      const canonicalIds = new Set();
+      points.forEach(p => {
+        const sn = String(p["Short Name"] || "").trim();
+        if (!sn || seenFirst.has(sn)) return;
+        seenFirst.add(sn);
+        if (matchesChannel(p)) canonicalIds.add(sn);
+      });
+      if (canonicalIds.size > 0) {
+        matched = trackEligiblePoints.filter(p => canonicalIds.has(String(p["Short Name"] || "").trim()));
+      }
     }
     if (matched.length > 0) {
       const mastery = loadQuizMastery(track);
       const weakInChannel = matched.filter(p => isCardCurrentlyWeak(mastery[p["Short Name"]]));
       const targetPool = weakInChannel.length > 0 ? weakInChannel : matched;
+      const displayLabel = targetShort || targetFull;
 
       // Hybrid: quiz only the exact active weak cards, keep full channel (if 6+) or full track as close distractors
       trackFilteredPoints = targetPool;
@@ -1902,28 +1954,47 @@
       retakeQuizWholePool();
       if (typeof showToast === "function") {
         showToast(weakInChannel.length > 0
-          ? `🎯 Drilling ${weakInChannel.length} weak card${weakInChannel.length === 1 ? "" : "s"} in ${channelFullName}`
-          : `🎯 Drilling ${channelFullName} (${matched.length})`);
+          ? `🎯 Drilling ${weakInChannel.length} weak card${weakInChannel.length === 1 ? "" : "s"} in ${displayLabel}`
+          : `🎯 Drilling ${displayLabel} (${matched.length})`);
       }
     }
   };
 
-  window.focusChannelOnMainScreen = function (trackOrChannel, maybeChannelFullName) {
+  window.focusChannelOnMainScreen = function (trackOrChannel, maybeChannelFullName, maybeChannelShortName) {
     closeToolsHubModal();
     const hasTrackArg = maybeChannelFullName !== undefined;
     const track = hasTrackArg ? trackOrChannel : null;
-    const channelFullName = hasTrackArg ? maybeChannelFullName : trackOrChannel;
+    const channelFullName = String((hasTrackArg ? maybeChannelFullName : trackOrChannel) || "Other").trim();
+    const channelShortName = String(maybeChannelShortName || "").trim();
+    const displayLabel = channelShortName || channelFullName;
 
     let weakIds = [];
     if (track && typeof points !== "undefined") {
       const mastery = loadQuizMastery(track);
       const seen = new Set();
+      const isTrackMatch = p => {
+        if (/#noquiz\b/i.test(String(p["Notes"] || ""))) return false;
+        const sn = String(p["Short Name"] || "").trim();
+        const cm = String(p["Clinical Manifestations"] || "").trim();
+        const loc = String(p["Location "] || p["Location"] || "").trim();
+        if (track === "patterns") return cm !== "" && !/\bNormal\s+Menses\s*:/i.test(cm);
+        if (track === "location") return !cm && Boolean(loc) && loc.toLowerCase() !== sn.toLowerCase();
+        if (track === "clinical_points") {
+          return !cm && Boolean(loc) && loc.toLowerCase() !== sn.toLowerCase() &&
+            Boolean((p["Actions"] && String(p["Actions"]).trim()) ||
+                    (p["Indications"] && String(p["Indications"]).trim()) ||
+                    (p["Combinations"] && String(p["Combinations"]).trim()));
+        }
+        return true;
+      };
       points.forEach(p => {
         const sn = String(p["Short Name"] || "").trim();
         if (!sn || seen.has(sn)) return;
-        const ch = (p["Channel Full Name"] || p[" Channel Full Name"] || "Other");
-        if (ch === channelFullName && isCardCurrentlyWeak(mastery[sn])) {
-          seen.add(sn);
+        seen.add(sn);
+        if (!isTrackMatch(p) || !isCardCurrentlyWeak(mastery[sn])) return;
+        const chFull = String(p["Channel Full Name"] || p[" Channel Full Name"] || "Other").trim();
+        const chShort = String(p["Channel Short Name"] || p[" Channel Short Name"] || chFull || "Other").trim();
+        if (chFull === channelFullName && (!channelShortName || chShort === channelShortName)) {
           weakIds.push(sn);
         }
       });
@@ -1932,23 +2003,24 @@
     const searchEl = document.getElementById("searchInput");
     if (weakIds.length > 0 && searchEl) {
       if (typeof activeChannels !== "undefined") {
-        activeChannels = ["All"];
+        const hasChannel = typeof points !== "undefined" && points.some(p => String(p["Channel Full Name"] || p[" Channel Full Name"] || "").trim() === channelFullName);
+        activeChannels = hasChannel ? [channelFullName] : ["All"];
         if (typeof initDropdown === "function") initDropdown();
       }
       searchEl.value = "@" + weakIds.map(id => `"${id.replace(/"/g, "")}"`).join(", ");
       if (typeof handleSearch === "function") handleSearch();
       if (typeof showToast === "function") {
-        showToast(`🔍 Showing ${weakIds.length} weak card${weakIds.length === 1 ? "" : "s"} in ${channelFullName}`);
+        showToast(`🔍 Showing ${weakIds.length} weak card${weakIds.length === 1 ? "" : "s"} in ${displayLabel}`);
       }
       return;
     }
 
     if (typeof activeChannels !== "undefined") {
-      const hasChannel = typeof points !== "undefined" && points.some(p => (p["Channel Full Name"] || p[" Channel Full Name"] || "") === channelFullName);
+      const hasChannel = typeof points !== "undefined" && points.some(p => String(p["Channel Full Name"] || p[" Channel Full Name"] || "").trim() === channelFullName);
       activeChannels = hasChannel ? [channelFullName] : ["All"];
       if (typeof initDropdown === "function") initDropdown();
       if (typeof handleSearch === "function") handleSearch();
-      if (typeof showToast === "function") showToast(hasChannel ? `🔍 Filtered main screen: ${channelFullName}` : `Showing All Channels`);
+      if (typeof showToast === "function") showToast(hasChannel ? `🔍 Filtered main screen: ${displayLabel}` : `Showing All Channels`);
     }
   };
 
@@ -5747,6 +5819,58 @@
     } catch (e) {}
   }
 
+  function formatPausedQuizMeta(st, pointsMap) {
+    const diffLabels = {
+      easy: "Easy", medium: "Medium", hard: "Hard", insane: "Insane",
+      fitb1: "FITB Lvl 1", fitb2: "FITB Lvl 2", fitb3: "FITB Lvl 3", fitb4: "FITB Lvl 4"
+    };
+    const impLabels = {
+      complex_only: "Complex Only", simple_only: "Simple Only",
+      any: "Important (!/!!/!!!)", "!": "! Only", "!!": "!! Only", "!!!": "!!! Only"
+    };
+    const batchLabels = {
+      all: "All Filtered", weakest_15: "🔥 Weakest 15", weakest_all: "🔥 All Weak",
+      stale_15: "⏳ Stale 15", hy_unseen: "⭐ High-Yield"
+    };
+
+    const mode = st.subMode === "mixed_mastery"
+      ? "All 9 Modes"
+      : (QUIZ_SKILL_LABELS[st.subMode] || st.subMode || "");
+    const diff = diffLabels[st.difficulty] || st.difficulty || "";
+    const batch = batchLabels[st.limitVal] || (st.limitVal ? `Batch ${st.limitVal}` : "");
+    const imp = (st.impFilter && st.impFilter !== "all") ? (impLabels[st.impFilter] || st.impFilter) : "";
+
+    let pool = "All Channels";
+    if (Array.isArray(st.filteredIds) && st.filteredIds.length > 0) {
+      const chans = [];
+      st.filteredIds.forEach(id => {
+        const pt = pointsMap
+          ? pointsMap.get(id)
+          : (typeof points !== "undefined" ? points.find(x => String(x["Short Name"] || "").trim() === id) : null);
+        const ch = String((pt && (pt["Channel Short Name"] || pt[" Channel Short Name"] || pt["Channel Full Name"] || pt[" Channel Full Name"])) || "").trim();
+        if (ch && !chans.includes(ch)) chans.push(ch);
+      });
+      if (chans.length === 1 || chans.length === 2) pool = `${chans.join(", ")} (${st.filteredIds.length})`;
+      else if (chans.length > 2) pool = `${chans[0]} +${chans.length - 1} more (${st.filteredIds.length})`;
+      else pool = `${st.filteredIds.length} cards`;
+    }
+
+    let answers = "";
+    if (Array.isArray(st.distractorChans) && st.distractorChans.length > 0) {
+      answers = st.distractorChans.length === 1 ? st.distractorChans[0] : `${st.distractorChans.length} channels`;
+    }
+
+    const compact = [mode, diff, pool, batch, imp, answers ? `Ans: ${answers}` : ""].filter(Boolean).join(" • ");
+    const rows = [
+      mode ? `<div><b>Mode:</b> ${escapeHTML(mode)}${diff ? ` (${escapeHTML(diff)})` : ""}</div>` : "",
+      `<div><b>Pool:</b> ${escapeHTML(pool)}${imp ? ` • ${escapeHTML(imp)}` : ""}</div>`,
+      batch ? `<div><b>Batch:</b> ${escapeHTML(batch)}</div>` : "",
+      answers ? `<div><b>Answer Pool:</b> ${escapeHTML(answers)}</div>` : ""
+    ].filter(Boolean).join("");
+
+    return { compact, rows };
+  }
+
   function checkSavedQuizSession() {
     const raw = localStorage.getItem(getStateKey());
     if (!raw) return false;
@@ -5756,6 +5880,12 @@
       if (state.totalAnswered > 0 && pendingCount > 0) {
         const pct = Math.round((state.score / state.totalAnswered) * 100);
         document.getElementById("qzResumeStatsText").textContent = `${state.totalAnswered} Answered • ${pct}% (${pendingCount} Left)`;
+        const detEl = document.getElementById("qzResumeDetails");
+        if (detEl) {
+          const meta = formatPausedQuizMeta(state, null);
+          detEl.innerHTML = meta.rows;
+          detEl.style.display = meta.rows ? "block" : "none";
+        }
         document.getElementById("quizResumeModal").style.display = "flex";
         return true;
       }

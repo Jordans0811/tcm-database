@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v144';
+const CACHE_VERSION = 'v145';
 const APP_CACHE = `tcm-app-${CACHE_VERSION}`;
 const IMAGE_CACHE = `tcm-images-${CACHE_VERSION}`;
 
