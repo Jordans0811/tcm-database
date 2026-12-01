@@ -1187,6 +1187,7 @@ mark.diff-term-mark {
     .sheet-header {
       position: relative;
       display: flex; align-items: center;
+      flex-shrink: 0;
       padding: 12px 55px 12px 15px; /* Extra right padding to clear the absolute X button */
       background: rgba(240, 240, 245, 0.98);
       backdrop-filter: blur(8px);
@@ -1196,8 +1197,10 @@ mark.diff-term-mark {
     }
     
     .pill-nav {
-      display: flex; gap: 8px;
+      display: flex; align-items: center; gap: 8px;
       overflow-x: auto;
+      overflow-y: hidden;
+      padding: 1px 0;
       -webkit-overflow-scrolling: touch;
       scrollbar-width: none;
       width: 100%;
@@ -1206,6 +1209,7 @@ mark.diff-term-mark {
     .pill-nav::-webkit-scrollbar { display: none; }
     
     .pill {
+      flex-shrink: 0;
       padding: 6px 18px;
       background: #ffffff; border: 1px solid #d1d1d6;
       border-radius: 20px; font-size: 14px; font-weight: 700; color: #555;
@@ -1216,6 +1220,7 @@ mark.diff-term-mark {
     /* Content Area */
     .sheet-content {
       flex: 1;
+      min-height: 0;
       overflow-y: auto;
       overflow-x: hidden;
       -webkit-overflow-scrolling: touch;
@@ -3059,7 +3064,7 @@ display: flex; flex-direction: column;">
 
 
 // --- CHANGE THIS STRING TO UPDATE YOUR VERSION NUMBER ---
-const APP_VERSION = "11.30.26.v1";
+const APP_VERSION = "12.01.26.v1";
 
 // Register the Service Worker
 if ('serviceWorker' in navigator) {
@@ -5040,7 +5045,8 @@ function applySectionFilter() {
       s = s.replace(/^(?:points?|acupoints?|tx|rx|prescription|formula)\s*:\s*/i, "");
       s = s.replace(/[\(\[][^\)\]]*[\)\]]/g, " ");
       s = s.replace(/(?:^|[\s,;])\d{1,2}[.)](?=\s)/g, ", ");
-      s = s.replace(/\b(?:bilat(?:eral)?|unilat(?:eral)?|b\/l|e-?stim|moxa)\b\.?/gi, " ");
+      s = s.replace(/\b(?:bilat(?:eral)?|unilat(?:eral)?|b\/l|e-?stim|moxa|(?:local\s+)?a-?shi(?:\s+points?)?)\b\.?/gi, " ");
+      s = s.replace(/(?:\b(?:thread(?:ed|ing)?|join(?:ed|ing)?|direct(?:ed)?|angl(?:ed|ing))\s+(?:to(?:wards?)?|into)\b|\b(?:through\s+to|to(?:wards?)?)\b|\s*(?:->|→|=>)\s*)/gi, ", ");
     }
     if (multiWordPointRegex && /\s/.test(s)) {
       s = s.replace(multiWordPointRegex, m => m.replace(/\s+/g, ""));
@@ -5055,7 +5061,7 @@ function applySectionFilter() {
       const canon2 = CANONICAL_CHAN_MAP[p2] || p2;
       return canon1 === canon2 ? `${c1}-${n1}-` : `${c1}-${n1}, `;
     });
-    return s;
+    return s.trim();
   }
 
   function resolvePointTokenToShortNames(token) {
@@ -5129,10 +5135,12 @@ function applySectionFilter() {
     const acceptableUnmatched = unmatchedTokens.length > 0 && hasListDelimiters &&
       (unmatchedTokens.every(looksLikePointCode) || (orderedShortNames.length >= 3 && unmatchedTokens.length <= 2));
 
+    const hadPrescriptionNoise = pre !== preNormalizePointListText(rawStr, false);
+
     // Space-only pairs (e.g., "ST36 SP6") stay Text Search; delimiters (,/+/&/;) or 3+ points trigger Point-List Mode
     const qualifies = (orderedShortNames.length >= 2 && hasListDelimiters && (unmatchedTokens.length === 0 || acceptableUnmatched)) ||
                       (orderedShortNames.length >= 3 && unmatchedTokens.length === 0) ||
-                      (hasRange && orderedShortNames.length >= 1 && unmatchedTokens.length === 0);
+                      ((hasRange || hadPrescriptionNoise) && orderedShortNames.length >= 1 && unmatchedTokens.length === 0);
 
     if (!qualifies) return null;
 
@@ -6266,6 +6274,63 @@ function applySectionFilter() {
       qpCloseTimer = null;
     }, 400);
   }
+
+  // --- QUICK PEEK SWIPE-RIGHT-TO-CLOSE (TOUCH ONLY) ---
+  (function initQuickPeekSwipeClose() {
+    const qpModalEl = document.getElementById("quickPeekModal");
+    if (!qpModalEl) return;
+
+    let qpTouchStartX = null;
+    let qpTouchStartY = null;
+
+    qpModalEl.addEventListener("touchstart", (e) => {
+      if (!isQuickPeekOpen() || e.touches.length > 1) {
+        qpTouchStartX = null;
+        qpTouchStartY = null;
+        return;
+      }
+
+      // Ignore swipes starting on inputs, wide tables, or scrolled horizontal strips
+      if (e.target.closest("input, textarea")) return;
+      const tableWrap = e.target.closest(".table-scroll-wrapper");
+      if (tableWrap && tableWrap.scrollWidth > tableWrap.clientWidth + 2) return;
+
+      let el = e.target;
+      while (el && el !== qpModalEl) {
+        if (el.scrollWidth > el.clientWidth + 2 && el.scrollLeft > 0) return;
+        el = el.parentElement;
+      }
+
+      qpTouchStartX = e.changedTouches[0].screenX;
+      qpTouchStartY = e.changedTouches[0].screenY;
+    }, { passive: true });
+
+    qpModalEl.addEventListener("touchend", (e) => {
+      if (qpTouchStartX === null || !isQuickPeekOpen()) {
+        qpTouchStartX = null;
+        qpTouchStartY = null;
+        return;
+      }
+
+      const deltaX = e.changedTouches[0].screenX - qpTouchStartX;
+      const deltaY = e.changedTouches[0].screenY - qpTouchStartY;
+      qpTouchStartX = null;
+      qpTouchStartY = null;
+
+      // Ignore if the user is highlighting text
+      if (window.getSelection && window.getSelection().toString().length > 0) return;
+
+      // Dominant rightward swipe (>65px and clearly more horizontal than vertical)
+      if (deltaX > 65 && deltaX > Math.abs(deltaY) * 1.4) {
+        closeQuickPeek();
+      }
+    }, { passive: true });
+
+    qpModalEl.addEventListener("touchcancel", () => {
+      qpTouchStartX = null;
+      qpTouchStartY = null;
+    }, { passive: true });
+  })();
 
   function buildQuickPeekDOM(point, customRegex) {
     const container = document.getElementById("quickPeekContainer");
