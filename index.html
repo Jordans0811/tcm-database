@@ -574,6 +574,14 @@
     /* Keep sticky first column & cell backgrounds intact when blurred */
     .tcm-table th.first-col-cell.study-blur,
     .tcm-table td.first-col-cell.study-blur { position: sticky; }
+    .table-scroll-wrapper.unpin-first-col .tcm-table th.first-col-cell,
+    .table-scroll-wrapper.unpin-first-col .tcm-table td.first-col-cell {
+      position: relative; left: auto; z-index: auto; box-shadow: none !important;
+    }
+    .table-scroll-wrapper.unpin-first-col .tcm-table th.first-col-cell.study-blur,
+    .table-scroll-wrapper.unpin-first-col .tcm-table td.first-col-cell.study-blur {
+      position: relative;
+    }
     .tcm-table th.study-blur::after { background: #e3e3e8; }
     .tcm-table td.first-col-cell.study-blur::after { background: #f2f2f7; }
     .tcm-table tbody tr:nth-child(even) td.first-col-cell.study-blur::after { background: #ebebf0; }
@@ -3064,7 +3072,7 @@ display: flex; flex-direction: column;">
 
 
 // --- CHANGE THIS STRING TO UPDATE YOUR VERSION NUMBER ---
-const APP_VERSION = "12.01.26.v1";
+const APP_VERSION = "12.01.26.v2";
 
 // Register the Service Worker
 if ('serviceWorker' in navigator) {
@@ -5751,6 +5759,15 @@ function applySectionFilter() {
     }
   };
 
+  window.toggleTablePinCol = function(event, btnEl) {
+    event.stopPropagation();
+    const wrapper = btnEl.closest(".table-scroll-wrapper");
+    if (!wrapper) return;
+    const isUnpinned = wrapper.classList.toggle("unpin-first-col");
+    btnEl.classList.toggle("active", !isUnpinned);
+    btnEl.setAttribute("aria-pressed", String(!isUnpinned));
+  };
+
   window.toggleTableQuizMode = function(event, btnEl, mode) {
     event.stopPropagation();
     if (document.body.classList.contains("mark-mode-active")) return;
@@ -5869,6 +5886,7 @@ function applySectionFilter() {
 
       const hasHeaders = isHeaderRow.some(Boolean);
       let quizBarHtml = `<div class="table-quiz-bar" onclick="event.stopPropagation()"><span class="table-quiz-bar-label" data-label="Table Controls"></span>`;
+      quizBarHtml += `<button type="button" class="table-quiz-btn active" data-label="Pin 1st" aria-pressed="true" onclick="window.toggleTablePinCol(event, this)"></button>`;
       if (hasHeaders) {
         quizBarHtml += `<button type="button" class="table-quiz-btn" data-qmode="headers" data-label="Headers" onclick="window.toggleTableQuizMode(event, this, 'headers')"></button>`;
         quizBarHtml += `<button type="button" class="table-quiz-btn" data-qmode="body" data-label="Body" onclick="window.toggleTableQuizMode(event, this, 'body')"></button>`;
@@ -6284,20 +6302,22 @@ function applySectionFilter() {
     let qpTouchStartY = null;
 
     qpModalEl.addEventListener("touchstart", (e) => {
-      if (!isQuickPeekOpen() || e.touches.length > 1) {
-        qpTouchStartX = null;
-        qpTouchStartY = null;
-        return;
-      }
+      qpTouchStartX = null;
+      qpTouchStartY = null;
+      if (!isQuickPeekOpen() || e.touches.length > 1) return;
 
-      // Ignore swipes starting on inputs, wide tables, or scrolled horizontal strips
-      if (e.target.closest("input, textarea")) return;
-      const tableWrap = e.target.closest(".table-scroll-wrapper");
-      if (tableWrap && tableWrap.scrollWidth > tableWrap.clientWidth + 2) return;
+      const targetEl = e.target.nodeType === 1 ? e.target : e.target.parentElement;
+      if (!targetEl) return;
 
-      let el = e.target;
+      // Ignore swipes starting on inputs, tables, or any horizontally scrollable container
+      if (targetEl.closest("input, textarea, .table-scroll-wrapper, .tcm-table, table")) return;
+
+      let el = targetEl;
       while (el && el !== qpModalEl) {
-        if (el.scrollWidth > el.clientWidth + 2 && el.scrollLeft > 0) return;
+        if (el.scrollWidth > el.clientWidth + 2) {
+          const ovX = window.getComputedStyle(el).overflowX;
+          if (ovX === "auto" || ovX === "scroll") return;
+        }
         el = el.parentElement;
       }
 
@@ -14805,7 +14825,26 @@ let studyTouchStartX = null;
 let studyTouchStartY = null;
 
 document.getElementById("studyCardContainer").addEventListener('touchstart', (e) => {
+  studyTouchStartX = null;
+  studyTouchStartY = null;
   if (e.touches.length > 1) return;
+
+  const targetEl = e.target.nodeType === 1 ? e.target : e.target.parentElement;
+  if (!targetEl) return;
+
+  // Ignore swipes starting on tables or horizontally scrollable containers
+  if (targetEl.closest(".table-scroll-wrapper, .tcm-table, table")) return;
+
+  const studyContainerEl = e.currentTarget;
+  let el = targetEl;
+  while (el && el !== studyContainerEl) {
+    if (el.scrollWidth > el.clientWidth + 2) {
+      const ovX = window.getComputedStyle(el).overflowX;
+      if (ovX === "auto" || ovX === "scroll") return;
+    }
+    el = el.parentElement;
+  }
+
   studyTouchStartX = e.changedTouches[0].screenX;
   studyTouchStartY = e.changedTouches[0].screenY;
 }, { passive: true });
