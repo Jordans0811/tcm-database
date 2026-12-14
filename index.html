@@ -2118,44 +2118,145 @@ mark.diff-term-mark {
       display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
       background: #f0f0f5; z-index: 10012; flex-direction: column;
     }
-    
-      
 
-        @media print {
-      /* Hide the app UI and the modal header completely */
-      #appContainer, #mainStickyHeader, #compareBasket, #printBasket, #lightbox, #devModal, #channelModal, #quickPeekModal, #editModal, #toast, .compare-header { 
-        display: none !important; 
+    @page {
+      margin: 0.5in;
+    }
+
+    @media print {
+      /* Hide every top-level app container, sheet, and modal except #printModal */
+      body > *:not(#printModal),
+      #printModal .compare-header,
+      .table-quiz-bar {
+        display: none !important;
       }
-      
-      html, body, #printModal, #printModalBody, .compare-content { 
-        height: auto !important; 
-        overflow: visible !important; 
-        background: white !important; 
+
+      html, body, #printModal, #printModalBody, .compare-content {
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        background: #ffffff !important;
+        color: #000000 !important;
         position: static !important;
         display: block !important;
         padding: 0 !important;
+        margin: 0 !important;
+        box-shadow: none !important;
       }
 
-      /* Force iOS/Safari to print the grey card backgrounds and orange text */
+      /* Preserve accents, table header shading, and markers on paper */
       * {
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
       }
 
-      /* Tweak the original UI cards perfectly for paper */
-      .point-details { 
-        page-break-inside: avoid; /* Prevent card from splitting across pages */
-        margin-bottom: 25px !important; 
-        border: 1px solid #d1d1d6; 
+      /* Override Dark Mode colors so printed text is always crisp black-on-white */
+      .point-details {
+        background: #ffffff !important;
+        color: #000000 !important;
+        margin: 0 0 22px 0 !important;
+        padding: 0 0 14px 0 !important;
+        border: none !important;
+        border-bottom: 2px solid #d1d1d6 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        break-inside: auto;
+        page-break-inside: auto;
       }
-      .point-notes { page-break-inside: avoid; }
-      
-      /* Disable sticky elements on paper so they don't overlap text */
-      .detail-header-info, .section-label { position: static !important; }
+      #printModalBody.page-break-points .point-details + .point-details {
+        break-before: page;
+        page-break-before: always;
+      }
+      #printModalBody.page-break-points .point-details {
+        border-bottom: none !important;
+        margin-bottom: 0 !important;
+        padding-bottom: 0 !important;
+      }
+      .detail-header-info {
+        position: static !important;
+        background: #ffffff !important;
+        margin: 0 0 12px 0 !important;
+        padding: 0 0 8px 0 !important;
+        border-bottom: 3px solid #cc5500 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+      .detail-header-info img { background: #ffffff !important; }
+      .detail-title { color: #000000 !important; }
+      .detail-meta { color: #555555 !important; }
 
-      /* Ensure tables don't get cut in half */
-      .tcm-table { width: 100%; border-collapse: collapse; page-break-inside: avoid; margin-bottom: 15px;}
-      .tcm-table th, .tcm-table td { border: 1px solid #000; padding: 6px; text-align: left; }
+      .point-notes {
+        background: #ffffff !important;
+        border: 1px solid #d1d1d6 !important;
+        box-shadow: none !important;
+        break-inside: auto;
+        page-break-inside: auto;
+      }
+      .section-label {
+        position: static !important;
+        background: #f8f8f8 !important;
+        color: #cc5500 !important;
+        border-bottom-color: #d1d1d6 !important;
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+      .section-content {
+        color: #2c2c2e !important;
+        overflow: visible !important;
+        orphans: 3;
+        widows: 3;
+      }
+      .section-content li {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      /* Unpin sticky columns and let tall tables split cleanly across pages */
+      .table-scroll-wrapper {
+        overflow: visible !important;
+        border: none !important;
+        box-shadow: none !important;
+        background: #ffffff !important;
+      }
+      .tcm-table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+        break-inside: auto;
+        page-break-inside: auto;
+        margin-bottom: 10px;
+      }
+      .tcm-table thead {
+        display: table-header-group;
+      }
+      .tcm-table tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+      .tcm-table th.first-col-cell,
+      .tcm-table td.first-col-cell {
+        position: static !important;
+        box-shadow: none !important;
+      }
+      .tcm-table th {
+        background-color: #e3e3e8 !important;
+        color: #222222 !important;
+        border: 1px solid #999999 !important;
+        padding: 6px 8px !important;
+      }
+      .tcm-table td {
+        background-color: #ffffff !important;
+        color: #222222 !important;
+        border: 1px solid #999999 !important;
+        padding: 6px 8px !important;
+      }
+      .tcm-table tbody tr:nth-child(even) td { background-color: #f7f7fa !important; }
+      .tcm-table td.tcm-table-banner,
+      .tcm-table th.tcm-table-banner {
+        background-color: #fff3eb !important;
+        color: #cc5500 !important;
+      }
     }
 
 
@@ -2768,7 +2869,9 @@ display: flex; flex-direction: column;">
       <div class="compare-header">
         <h2>Print Queue</h2>
         <div class="compare-actions">
-          <button class="save-btn" onclick="executeNativePrint()" style="padding: 8px 16px; font-size: 14px;">📤 Export</button>
+          <button id="printPageBreakBtn" class="save-btn" onclick="togglePrintPageBreaks()" style="padding: 8px 10px; font-size: 13px; background: #34c759;" title="Toggle 1 point per page">📄 1/Page: On</button>
+          <button id="printDirectBtn" class="save-btn" onclick="triggerDirectPrint()" style="padding: 8px 14px; font-size: 14px; background: #007aff;">🖨️ Print / PDF</button>
+          <button id="printExportBtn" class="save-btn" onclick="executeNativePrint()" style="padding: 8px 12px; font-size: 14px;">📤 HTML</button>
           <button class="detail-nav-btn" onclick="closePrintQueue()" style="font-size:24px; color:#555; margin-left: 5px;">✕</button>
         </div>
       </div>
@@ -3072,7 +3175,7 @@ display: flex; flex-direction: column;">
 
 
 // --- CHANGE THIS STRING TO UPDATE YOUR VERSION NUMBER ---
-const APP_VERSION = "12.01.26.v3";
+const APP_VERSION = "12.14.26.v1";
 
 // Register the Service Worker
 if ('serviceWorker' in navigator) {
@@ -8505,13 +8608,34 @@ window.shuffleCompare = function() {
     }
   }
 
-      function openPrintQueue() {
+  let printPageBreakPerPoint = true;
+
+  function getFieldsToPrint() {
+    if (isSectionFilterActive && activeSections.length > 0) {
+      return TCM_SECTIONS.filter(f => activeSections.includes(f.label));
+    }
+    return TCM_SECTIONS;
+  }
+
+  function togglePrintPageBreaks() {
+    printPageBreakPerPoint = !printPageBreakPerPoint;
+    const container = document.getElementById("printModalBody");
+    const btn = document.getElementById("printPageBreakBtn");
+    if (container) container.classList.toggle("page-break-points", printPageBreakPerPoint);
+    if (btn) {
+      btn.textContent = printPageBreakPerPoint ? "📄 1/Page: On" : "📄 1/Page: Off";
+      btn.style.background = printPageBreakPerPoint ? "#34c759" : "#8e8e93";
+    }
+  }
+
+  function openPrintQueue() {
     if (printList.length === 0) return;
     
     const container = document.getElementById("printModalBody");
-    container.innerHTML = ""; 
+    container.innerHTML = "";
+    container.classList.toggle("page-break-points", printPageBreakPerPoint);
 
-    const fieldsToPrint = TCM_SECTIONS;
+    const fieldsToPrint = getFieldsToPrint();
 
 
     printList.forEach(id => {
@@ -8526,14 +8650,18 @@ window.shuffleCompare = function() {
       headerInfo.className = "detail-header-info";
       headerInfo.style.position = "static"; 
       
-      const imgInfo = document.createElement("img");
-      imgInfo.src = getImagePath(p);
-      imgInfo.style.width = "50px"; 
-      imgInfo.style.height = "70px";
+      const imgSrc = getImagePath(p);
+      let imgInfo = null;
+      if (imgSrc) {
+        imgInfo = document.createElement("img");
+        imgInfo.src = imgSrc;
+        imgInfo.style.width = "50px"; 
+        imgInfo.style.height = "70px";
+      }
       
       const titleGroup = document.createElement("div");
       titleGroup.className = "detail-title-group";
-      titleGroup.style.paddingTop = "0"; 
+      titleGroup.style.paddingTop = "0";
       
       const imp = p.Important ? String(p.Important).trim() : "";
       const impHtml = imp !== "" ? `<span class="importance-badge">${imp}</span>` : "";
@@ -8547,7 +8675,8 @@ window.shuffleCompare = function() {
       meta.innerHTML = `<span>${p["Full Name"] || p[" Full Name"] || ""}</span><span>${p["Channel Full Name"] || p[" Channel Full Name"] || ""}</span>`;
       
       titleGroup.appendChild(titleEl); titleGroup.appendChild(meta);
-      headerInfo.appendChild(imgInfo); headerInfo.appendChild(titleGroup);
+      if (imgInfo) headerInfo.appendChild(imgInfo);
+      headerInfo.appendChild(titleGroup);
       details.appendChild(headerInfo);
 
       fieldsToPrint.forEach(f => {
@@ -8584,8 +8713,18 @@ window.shuffleCompare = function() {
     document.getElementById("printModal").style.display = "none";
   }
 
-                      async function executeNativePrint() {
-    const btn = document.querySelector('#printModal .save-btn');
+  function triggerDirectPrint() {
+    if (printList.length === 0) return;
+    try {
+      window.print();
+    } catch (err) {
+      console.error("Direct print failed", err);
+      showToast("Direct print unavailable here -- use 📤 HTML instead.");
+    }
+  }
+
+  async function executeNativePrint() {
+    const btn = document.getElementById("printExportBtn");
     const origBtnText = btn.innerHTML;
     btn.innerHTML = "⏳ Generating Document...";
     btn.disabled = true;
@@ -8600,27 +8739,40 @@ window.shuffleCompare = function() {
         <title>TCM Points Reference</title>
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
+          @page { margin: 0.5in; }
+          * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
           body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: black; background: white; padding: 20px; max-width: 800px; margin: 0 auto; }
-          .point-details { page-break-inside: avoid; margin-bottom: 40px; padding-bottom: 20px; border-bottom: 2px solid #d1d1d6; }
-          .detail-header-info { display: flex; align-items: flex-end; margin-bottom: 20px; border-bottom: 4px solid #cc5500; padding-bottom: 10px; }
+          .point-details { break-inside: auto; page-break-inside: auto; margin-bottom: 32px; padding-bottom: 18px; border-bottom: 2px solid #d1d1d6; }
+          .detail-header-info { display: flex; align-items: flex-end; margin-bottom: 16px; border-bottom: 3px solid #cc5500; padding-bottom: 10px; break-after: avoid; page-break-after: avoid; }
           .detail-header-info img { width: 80px; height: auto; margin-right: 20px; border: 1px solid #ccc; object-fit: contain; }
           .detail-title { font-size: 24pt; font-weight: 900; margin: 0; line-height: 1; }
           .detail-meta { font-size: 14pt; color: #555; margin-top: 8px; }
-          .point-notes { margin-bottom: 15px; page-break-inside: avoid; }
-          .section-label { font-weight: 800; color: #cc5500; font-size: 12pt; text-transform: uppercase; margin-bottom: 4px; }
-          .section-content { font-size: 11pt; line-height: 1.4; color: #2c2c2e; }
-          .tcm-table { width: 100%; border-collapse: collapse; margin: 10px 0; page-break-inside: avoid; }
-          .tcm-table th, .tcm-table td { border: 1px solid #d1d1d6; padding: 8px; text-align: left; }
-          /* FIX: Added print-color-adjust so the grey table headers actually export/print! */
-          .tcm-table th { background-color: #e3e3e8; font-weight: 800; color: #333; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          .point-notes { margin-bottom: 14px; break-inside: auto; page-break-inside: auto; }
+          .section-label { font-weight: 800; color: #cc5500; font-size: 12pt; text-transform: uppercase; margin-bottom: 4px; break-after: avoid; page-break-after: avoid; }
+          .section-content { font-size: 11pt; line-height: 1.4; color: #2c2c2e; orphans: 3; widows: 3; }
+          .section-content li { break-inside: avoid; page-break-inside: avoid; }
+          .table-scroll-wrapper { overflow: visible; }
+          .tcm-table { width: 100%; border-collapse: collapse; margin: 10px 0; break-inside: auto; page-break-inside: auto; }
+          .tcm-table thead { display: table-header-group; }
+          .tcm-table tr { break-inside: avoid; page-break-inside: avoid; }
+          .tcm-table th.first-col-cell, .tcm-table td.first-col-cell { position: static; box-shadow: none; }
+          .tcm-table th, .tcm-table td { border: 1px solid #999; padding: 6px 8px; text-align: left; }
+          .tcm-table th { background-color: #e3e3e8; font-weight: 800; color: #222; }
+          .tcm-table tbody tr:nth-child(even) td { background-color: #f7f7fa; }
+          .tcm-table td.tcm-table-banner, .tcm-table th.tcm-table-banner { background-color: #fff3eb; color: #cc5500; font-weight: 800; }
           .table-quiz-bar { display: none !important; }
           .importance-badge { color: #ff3b30; font-weight: 900; font-size: 20px; margin-left: 8px; }
           .point-link { color: #007aff; font-weight: 600; text-decoration: underline; text-decoration-color: rgba(0, 122, 255, 0.4); text-underline-offset: 2px; }
           ul.tcm-list { list-style: none; margin: 4px 0; padding-left: 1.35em; }
           ul.tcm-list > li { position: relative; margin: 2px 0; }
-          ul.tcm-list > li::before { content: "➣"; position: absolute; left: -1.35em; color: #cc5500; font-weight: 400; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+          ul.tcm-list > li::before { content: "➣"; position: absolute; left: -1.35em; color: #cc5500; font-weight: 400; }
           ol.tcm-list { margin: 4px 0; padding-left: 1.5em; }
           ol.tcm-list > li { margin: 2px 0; }
+          @media print {
+            body { padding: 0; max-width: none; }
+            ${printPageBreakPerPoint ? `.point-details + .point-details { break-before: page; page-break-before: always; }
+            .point-details { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }` : ""}
+          }
         </style>
       </head>
       <body>
@@ -8628,22 +8780,27 @@ window.shuffleCompare = function() {
 
       // 2. Helper to convert images to Base64 so they work completely offline in the shared file
       const getBase64 = async (url) => {
+        if (!url) return '';
         return new Promise((resolve) => {
           const img = new Image();
           img.crossOrigin = 'Anonymous';
           img.onload = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            canvas.getContext('2d').drawImage(img, 0, 0);
-            resolve(canvas.toDataURL('image/jpeg', 0.85));
+            try {
+              const canvas = document.createElement('canvas');
+              canvas.width = img.width;
+              canvas.height = img.height;
+              canvas.getContext('2d').drawImage(img, 0, 0);
+              resolve(canvas.toDataURL('image/jpeg', 0.85));
+            } catch (e) {
+              resolve('');
+            }
           };
           img.onerror = () => resolve('');
           img.src = url;
         });
       };
 
-      const fieldsToPrint = TCM_SECTIONS;
+      const fieldsToPrint = getFieldsToPrint();
 
 
       for (let id of printList) {
