@@ -12,7 +12,7 @@
   let cloudSyncTimer = null;
 
   // --- BUILT-IN ZERO-DEPENDENCY PAN & ZOOM ENGINE ---
-  function createNativePanZoom(targetEl) {
+  function createNativePanZoom(targetEl, onScaleChange) {
     let scale = 1;
     let panX = 0;
     let panY = 0;
@@ -22,8 +22,10 @@
 
     function apply(animate = false) {
       if (!targetEl) return;
+      targetEl.style.setProperty("--occ-zoom-scale", scale);
       targetEl.style.transition = animate ? "transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1)" : "none";
       targetEl.style.transform = `scale(${scale}) translate(${panX}px, ${panY}px)`;
+      if (typeof onScaleChange === "function") onScaleChange(scale);
     }
 
     return {
@@ -401,8 +403,6 @@
         position: relative;
         background: #ffffff;
         transform-origin: center center;
-        will-change: transform;
-        backface-visibility: hidden;
         box-shadow: 0 12px 36px rgba(0,0,0,0.22);
         border-radius: 2px;
         touch-action: none;
@@ -422,6 +422,45 @@
         top: 0; left: 0;
         width: 100%; height: 100%;
         touch-action: none;
+        z-index: 10;
+      }
+
+      #occTextLayer {
+        position: absolute;
+        top: 0; left: 0;
+        width: 100%; height: 100%;
+        overflow: hidden;
+        pointer-events: none;
+        user-select: none;
+        -webkit-user-select: none;
+        z-index: 5;
+      }
+      #occTextLayer span {
+        position: absolute;
+        color: transparent;
+        white-space: pre;
+        line-height: 1;
+        transform-origin: 0% 0%;
+        cursor: text;
+      }
+      #occTextLayer ::selection {
+        background: rgba(10, 132, 255, 0.18);
+        color: transparent;
+      }
+      #occStudioModal.occ-text-select-mode #occTextLayer,
+      #occStudioModal.occ-text-select-mode #occTextLayer span {
+        pointer-events: auto;
+        user-select: text;
+        -webkit-user-select: text;
+        -webkit-touch-callout: default;
+        touch-action: auto;
+      }
+      #occStudioModal.occ-text-select-mode #occTextLayer {
+        z-index: 20;
+      }
+      #occStudioModal.occ-text-select-mode #occOverlay {
+        pointer-events: none;
+        z-index: 25;
       }
 
       #occEmptyState {
@@ -474,21 +513,24 @@
       #occStudioModal .occlusion-box {
         position: absolute;
         cursor: pointer;
-        border-radius: 5px;
+        border-radius: calc(3px / var(--occ-zoom-scale, 1));
         display: flex;
         align-items: center;
         justify-content: center;
         box-sizing: border-box;
         transform-origin: top left;
-        border: 1.5px solid rgba(255,255,255,0.45);
-        transition: background-color 0.12s, opacity 0.12s, box-shadow 0.12s;
+        border: calc(1px / var(--occ-zoom-scale, 1)) solid rgba(255,255,255,0.45);
+        transition: none;
         touch-action: none;
       }
       #occStudioModal .occlusion-box.revealed {
         background-color: transparent !important;
         border-style: dashed !important;
-        border-width: 1.5px !important;
+        border-width: calc(1px / var(--occ-zoom-scale, 1)) !important;
         opacity: 1 !important;
+      }
+      #occStudioModal.occ-study-mode .occlusion-box.revealed {
+        border-color: rgba(128, 128, 128, 0.45) !important;
       }
       #occStudioModal.occ-peek-active .occlusion-box[data-boxtype="occlusion"] {
         background-color: rgba(0, 0, 0, 0.06) !important;
@@ -513,19 +555,20 @@
         display: none !important;
       }
       #occStudioModal.occ-study-mode .occlusion-box.study-target {
-        box-shadow: 0 0 0 3px var(--occ-spotlight), 0 0 18px rgba(0, 210, 255, 0.75) !important;
         border-color: #ffffff !important;
+        outline: calc(2.5px / var(--occ-zoom-scale, 1)) solid rgba(0, 210, 255, 0.95);
+        outline-offset: calc(1px / var(--occ-zoom-scale, 1));
         z-index: 950 !important;
-        animation: occTargetPulse 1.3s infinite ease-in-out;
+        animation: occTargetOutline 1.3s infinite ease-in-out;
       }
-      @keyframes occTargetPulse {
-        0%, 100% { transform: scale(1); }
-        50% { transform: scale(1.025); }
+      @keyframes occTargetOutline {
+        0%, 100% { outline-color: rgba(0, 210, 255, 0.3); }
+        50% { outline-color: rgba(0, 210, 255, 1); }
       }
       #occStudioModal.occ-edit-mode .occlusion-box { pointer-events: all; }
       #occStudioModal.occ-edit-mode .occlusion-box.selected {
-        border: 2px solid var(--occ-accent) !important;
-        box-shadow: 0 0 0 2px rgba(0, 122, 255, 0.25);
+        border: calc(1.25px / var(--occ-zoom-scale, 1)) solid var(--occ-accent) !important;
+        box-shadow: 0 0 0 calc(1.25px / var(--occ-zoom-scale, 1)) rgba(0, 122, 255, 0.18);
         z-index: 1000;
       }
 
@@ -538,6 +581,8 @@
         border-radius: 50%;
         z-index: 1010;
         box-shadow: 0 1px 4px rgba(0,0,0,0.35);
+        transform: scale(calc(1 / var(--occ-zoom-scale, 1)));
+        transform-origin: center center;
         touch-action: none;
       }
       #occStudioModal .resize-handle::after { content: ''; position: absolute; inset: -8px; }
@@ -570,32 +615,35 @@
 
       #occStudioModal .group-badge {
         position: absolute;
-        top: -6px; right: -6px;
-        background: #34c759;
+        top: calc(-4px / var(--occ-zoom-scale, 1));
+        right: calc(-4px / var(--occ-zoom-scale, 1));
+        background: rgba(52, 199, 89, 0.9);
         color: #ffffff;
-        border-radius: 8px;
-        min-width: 14px;
-        height: 14px;
-        padding: 0 3.5px;
-        font-size: 8.5px;
+        border-radius: 4px;
+        min-width: 11px;
+        height: 11px;
+        padding: 0 2.5px;
+        font-size: 7px;
         line-height: 1;
         font-weight: 800;
         display: flex;
         align-items: center;
         justify-content: center;
         pointer-events: none;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+        transform: scale(calc(1 / var(--occ-zoom-scale, 1)));
+        transform-origin: top right;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.25);
         z-index: 10;
       }
       @media (max-width: 640px) {
         #occStudioModal .group-badge {
-          top: -4px; right: -4px;
-          min-width: 10px;
-          height: 10px;
+          top: calc(-3px / var(--occ-zoom-scale, 1));
+          right: calc(-3px / var(--occ-zoom-scale, 1));
+          min-width: 9px;
+          height: 9px;
           padding: 0 2px;
-          font-size: 6.5px;
-          border-radius: 5px;
-          box-shadow: 0 1px 2px rgba(0,0,0,0.25);
+          font-size: 6px;
+          border-radius: 3px;
         }
       }
       #occStudioModal.occ-study-mode .occlusion-box.revealed .group-badge {
@@ -737,6 +785,61 @@
       .occ-rate-btn.yellow { background: #ffcc00; color: #1c1c1e; }
       .occ-rate-btn.green { background: #34c759; }
       .occ-kbd { font-size: 10px; opacity: 0.75; background: rgba(0,0,0,0.22); padding: 1px 4px; border-radius: 4px; }
+
+      #occTextSelectionBar {
+        position: fixed;
+        bottom: calc(20px + env(safe-area-inset-bottom));
+        left: 50%;
+        transform: translateX(-50%);
+        opacity: 0;
+        pointer-events: none;
+        background: rgba(28, 28, 30, 0.96);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        color: #ffffff;
+        padding: 8px 12px 8px 16px;
+        border-radius: 24px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        max-width: min(92vw, 480px);
+        box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+        border: 1px solid rgba(255,255,255,0.14);
+        transition: opacity 0.14s ease-out;
+        z-index: 135;
+      }
+      #occTextSelectionBar.visible { opacity: 1; pointer-events: auto; }
+      #occTextSelectionPreview {
+        font-size: 13px;
+        font-weight: 600;
+        color: rgba(255,255,255,0.92);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 220px;
+      }
+      .occ-text-sel-btn {
+        border: none;
+        border-radius: 16px;
+        padding: 7px 14px;
+        cursor: pointer;
+        font-size: 13px;
+        font-weight: 800;
+        background: var(--occ-accent);
+        color: #ffffff;
+        flex-shrink: 0;
+      }
+      .occ-text-sel-clear {
+        border: none;
+        background: rgba(255,255,255,0.14);
+        color: #ffffff;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        cursor: pointer;
+        font-weight: 800;
+        flex-shrink: 0;
+      }
 
       #occStudyStepper {
         position: fixed;
@@ -919,6 +1022,7 @@
           <div id="occEditToolbar" class="occ-pill-nav">
             <div class="occ-pill active" id="occ-tool-pan" onclick="occSetTool('pan')">🖐️ Pan</div>
             <div class="occ-pill" id="occ-tool-draw" onclick="occSetTool('draw')">➕ Draw Box</div>
+            <div class="occ-pill" id="occ-tool-text" onclick="occSetTool('text')">📝 Select Text</div>
             <div class="occ-pill" id="occ-tool-select" onclick="occSetTool('select')">👆 Multi-Select</div>
             <div class="occ-pill" id="occ-tool-pencil" onclick="occSetTool('pencil')">🖍️ Ink</div>
             <div class="occ-pill-divider"></div>
@@ -966,6 +1070,7 @@
 
           <div id="occContainer" style="display:none;">
             <canvas id="occCanvas"></canvas>
+            <div id="occTextLayer"></div>
             <div id="occOverlay"></div>
           </div>
 
@@ -973,6 +1078,12 @@
             <button class="occ-rate-btn red" onclick="occSubmitRating(0)">Again <span class="occ-kbd">Q</span></button>
             <button class="occ-rate-btn yellow" onclick="occSubmitRating(0.5)">Kinda <span class="occ-kbd">W</span></button>
             <button class="occ-rate-btn green" onclick="occSubmitRating(1)">Know <span class="occ-kbd">E</span></button>
+          </div>
+
+          <div id="occTextSelectionBar">
+            <span id="occTextSelectionPreview"></span>
+            <button class="occ-text-sel-btn" onmousedown="event.preventDefault()" onclick="occCreateBoxesFromSelection()">+ Occlude</button>
+            <button class="occ-text-sel-clear" onmousedown="event.preventDefault()" onclick="clearTextSelection()" title="Clear selection">✕</button>
           </div>
 
           <div id="occStudyStepper">
@@ -1054,6 +1165,9 @@
   let totalPages = 0;
   let renderTask = null;
   let liveEditTimer = null;
+  let pdfCrispRenderTimer = null;
+  let lastRenderedPdfScale = 1;
+  let currentPdfViewport = null;
 
   let isEditMode = true;
   let editBoxesRevealed = true;
@@ -1124,6 +1238,7 @@
 
   window.closeOcclusionStudioModal = function () {
     if (currentFileName) saveToLocal();
+    clearTextSelection();
     const modal = document.getElementById("occStudioModal");
     if (modal) modal.style.display = "none";
 
@@ -1162,9 +1277,8 @@
       const maxH = workspace.clientHeight * 0.92;
       const fitScale = Math.min(maxW / unscaledViewport.width, maxH / unscaledViewport.height, 2.2);
       const viewport = page.getViewport({ scale: fitScale });
+      currentPdfViewport = viewport;
 
-      canvas.width = viewport.width * pixelRatio;
-      canvas.height = viewport.height * pixelRatio;
       canvas.style.width = viewport.width + "px";
       canvas.style.height = viewport.height + "px";
       container.style.width = viewport.width + "px";
@@ -1172,18 +1286,14 @@
 
       drawStoredBoxes();
 
-      if (renderTask) await renderTask.cancel();
-      const transform = [pixelRatio, 0, 0, pixelRatio, 0, 0];
-      renderTask = page.render({ canvasContext: ctx, viewport, transform });
-
-      try {
-        await renderTask.promise;
-        renderTask = null;
-      } catch (err) {
-        if (err.name !== "RenderingCancelledException") console.error("Render error:", err);
-        return;
-      }
+      const zoomScale = panzoom ? panzoom.getScale() : 1;
+      const ok = await renderPdfCanvasAtZoom(page, viewport, zoomScale, false);
+      if (!ok) return;
+      await renderPdfTextLayer(page, viewport);
     } else if (docType === "images" && imagePages.length > 0) {
+      currentPdfViewport = null;
+      const textLayer = document.getElementById("occTextLayer");
+      if (textLayer) textLayer.innerHTML = "";
       totalPages = imagePages.length;
       const imgEntry = imagePages[num - 1];
       if (!imgEntry) return;
@@ -1218,6 +1328,59 @@
     updateSubtitle();
     adjustOccLayout();
     if (activeSearchHighlight && docType === "pdf") highlightPdfText(activeSearchHighlight);
+  }
+
+  async function renderPdfCanvasAtZoom(page, viewport, zoomScale = 1, useOffscreenSwap = true) {
+    const canvas = document.getElementById("occCanvas");
+    if (!canvas || !page || !viewport) return false;
+
+    const baseDpr = Math.max(window.devicePixelRatio || 2, 2);
+    const targetRatio = baseDpr * Math.max(1, zoomScale);
+    const maxDimRatio = Math.min(4096 / viewport.width, 4096 / viewport.height);
+    const maxAreaRatio = Math.sqrt(16000000 / (viewport.width * viewport.height));
+    const safeRatio = Math.max(1, Math.min(targetRatio, maxDimRatio, maxAreaRatio, 6));
+
+    const targetW = Math.round(viewport.width * safeRatio);
+    const targetH = Math.round(viewport.height * safeRatio);
+
+    if (renderTask) {
+      try { await renderTask.cancel(); } catch (_) {}
+      renderTask = null;
+    }
+
+    const drawCanvas = useOffscreenSwap ? document.createElement("canvas") : canvas;
+    drawCanvas.width = targetW;
+    drawCanvas.height = targetH;
+    const drawCtx = drawCanvas.getContext("2d");
+    const transform = [safeRatio, 0, 0, safeRatio, 0, 0];
+    renderTask = page.render({ canvasContext: drawCtx, viewport, transform });
+
+    try {
+      await renderTask.promise;
+      renderTask = null;
+      if (useOffscreenSwap) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+        canvas.getContext("2d").drawImage(drawCanvas, 0, 0);
+      }
+      lastRenderedPdfScale = zoomScale;
+      return true;
+    } catch (err) {
+      if (err.name !== "RenderingCancelledException") console.error("Render error:", err);
+      return false;
+    }
+  }
+
+  function scheduleCrispPdfRerender(newScale) {
+    if (!isOcclusionModalOpen() || docType !== "pdf" || !pdfDoc || !currentPdfViewport) return;
+    if (Math.abs(newScale - lastRenderedPdfScale) < 0.15) return;
+    clearTimeout(pdfCrispRenderTimer);
+    const targetPage = pageNum;
+    pdfCrispRenderTimer = setTimeout(async () => {
+      if (!isOcclusionModalOpen() || docType !== "pdf" || !pdfDoc || pageNum !== targetPage || !currentPdfViewport) return;
+      const page = pageCache.get(targetPage) || await pdfDoc.getPage(targetPage);
+      await renderPdfCanvasAtZoom(page, currentPdfViewport, newScale, true);
+    }, 160);
   }
 
   function loadImageElement(imgEntry) {
@@ -1296,6 +1459,7 @@
 
     occCloseEditPanel();
     hideRatingBasket();
+    clearTextSelection();
     renderPage(pageNum);
   }
 
@@ -1329,10 +1493,23 @@
   };
 
   window.occSetTool = function (tool) {
+    if (tool === "text" && docType !== "pdf") {
+      notify("Select Text requires a PDF with selectable text");
+      return;
+    }
     activeTool = tool;
-    ["pan", "draw", "select", "pencil"].forEach(t => {
+    ["pan", "draw", "text", "select", "pencil"].forEach(t => {
       document.getElementById(`occ-tool-${t}`)?.classList.toggle("active", t === tool);
     });
+    const modal = document.getElementById("occStudioModal");
+    if (modal) modal.classList.toggle("occ-text-select-mode", isEditMode && tool === "text");
+    if (tool !== "text") clearTextSelection();
+    activeTouches.clear();
+    wasMultiTouchGesture = false;
+    interactionMode = null;
+    singleActionTarget = null;
+    resizeHandleDir = null;
+    resetTextTouchState();
   };
 
   window.occSelectAllOnPage = function () {
@@ -1395,10 +1572,16 @@
       occSetTool("pan");
       editBoxesRevealed = true;
     } else {
-      modal.classList.remove("occ-edit-mode");
+      modal.classList.remove("occ-edit-mode", "occ-text-select-mode");
       modal.classList.add("occ-study-mode");
       occCloseEditPanel();
       hideRatingBasket();
+      clearTextSelection();
+      activeTouches.clear();
+      wasMultiTouchGesture = false;
+      interactionMode = null;
+      suppressNextContextMenu = false;
+      resetTextTouchState();
       activeSearchHighlight = "";
       document.querySelectorAll('#occOverlay .occlusion-box').forEach(b => {
         b.classList.remove("revealed", "study-target");
@@ -1619,7 +1802,7 @@
       }
 
       if (data.group && box.dataset.boxtype === "occlusion") {
-        box.innerHTML += `<div class="group-badge">${data.group}</div>`;
+        box.innerHTML += `<div class="group-badge">${escapeOccHtml(data.group)}</div>`;
       }
 
       if (isSelected && selectedBoxes.length === 1) {
@@ -1928,6 +2111,184 @@
   let pinchStartScale = 1, pinchStartPanX = 0, pinchStartPanY = 0;
   let pinchOriginCenterX = 0, pinchOriginCenterY = 0;
   let isSpacebarHeld = false;
+  let suppressNextContextMenu = false;
+
+  // Dedicated touch gesture state for Select Text mode (preserves native iOS long-press & handles)
+  let textTouchMode = null; // 'pending' | 'pan' | 'pinch' | 'box-tap' | null
+  let textTouchStartX = 0, textTouchStartY = 0, textTouchStartTime = 0;
+  let textTouchPanOriginX = 0, textTouchPanOriginY = 0;
+  let textTouchBoxId = null;
+  let textTouchHadSelection = false;
+  let textTouchPinchMidX = 0, textTouchPinchMidY = 0, textTouchPinchDist = 0;
+  let textTouchPinchScale = 1, textTouchPinchPanX = 0, textTouchPinchPanY = 0;
+  let textTouchPinchOriginX = 0, textTouchPinchOriginY = 0;
+
+  function resetTextTouchState() {
+    textTouchMode = null;
+    textTouchBoxId = null;
+    textTouchHadSelection = false;
+  }
+
+  function initTextTouchPinch(touches) {
+    if (!panzoom || touches.length < 2) return;
+    const t0 = touches[0], t1 = touches[1];
+    textTouchPinchMidX = (t0.clientX + t1.clientX) / 2;
+    textTouchPinchMidY = (t0.clientY + t1.clientY) / 2;
+    textTouchPinchDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+    textTouchPinchScale = panzoom.getScale();
+    const curPan = panzoom.getPan();
+    textTouchPinchPanX = curPan.x;
+    textTouchPinchPanY = curPan.y;
+    const container = document.getElementById("occContainer");
+    const rect = container.getBoundingClientRect();
+    textTouchPinchOriginX = (rect.left + rect.width / 2) - textTouchPinchScale * textTouchPinchPanX;
+    textTouchPinchOriginY = (rect.top + rect.height / 2) - textTouchPinchScale * textTouchPinchPanY;
+  }
+
+  function handleTextModeTouchStart(e) {
+    if (!isOcclusionModalOpen() || !docType || !panzoom || !isEditMode || activeTool !== "text") return;
+    if (
+      e.target.closest("#occEditPanel") ||
+      e.target.closest("#occRatingBasket") ||
+      e.target.closest("#occTextSelectionBar") ||
+      e.target.closest("#occStudyStepper") ||
+      e.target.closest("#occEmptyState") ||
+      e.target.closest(".resize-handle")
+    ) {
+      return;
+    }
+
+    // 2+ fingers: always pinch-zoom & pan without triggering Safari page zoom
+    if (e.touches.length >= 2) {
+      e.preventDefault();
+      textTouchMode = "pinch";
+      textTouchBoxId = null;
+      initTextTouchPinch(e.touches);
+      return;
+    }
+
+    // 1 finger: NEVER call preventDefault() here so native iOS long-press & selection handles work
+    const t = e.touches[0];
+    const sel = window.getSelection();
+    textTouchHadSelection = Boolean(sel && !sel.isCollapsed);
+    textTouchStartX = t.clientX;
+    textTouchStartY = t.clientY;
+    textTouchStartTime = Date.now();
+
+    const hitBox = e.target.closest(".occlusion-box");
+    textTouchBoxId = hitBox ? hitBox.dataset.id : null;
+
+    if (textTouchHadSelection) {
+      textTouchMode = null;
+      return;
+    }
+
+    textTouchMode = textTouchBoxId ? "box-tap" : "pending";
+  }
+
+  function handleTextModeTouchMove(e) {
+    if (!isOcclusionModalOpen() || !docType || !panzoom || !isEditMode || activeTool !== "text") return;
+
+    if (e.touches.length >= 2) {
+      e.preventDefault();
+      if (textTouchMode !== "pinch") {
+        textTouchMode = "pinch";
+        textTouchBoxId = null;
+        initTextTouchPinch(e.touches);
+        return;
+      }
+      const t0 = e.touches[0], t1 = e.touches[1];
+      const curMidX = (t0.clientX + t1.clientX) / 2;
+      const curMidY = (t0.clientY + t1.clientY) / 2;
+      const curDist = Math.hypot(t0.clientX - t1.clientX, t0.clientY - t1.clientY);
+      const distRatio = textTouchPinchDist > 15 ? curDist / textTouchPinchDist : 1;
+      const newScale = Math.max(0.25, Math.min(6, textTouchPinchScale * distRatio));
+      const newPanX = textTouchPinchPanX + (curMidX - textTouchPinchOriginX) / newScale - (textTouchPinchMidX - textTouchPinchOriginX) / textTouchPinchScale;
+      const newPanY = textTouchPinchPanY + (curMidY - textTouchPinchOriginY) / newScale - (textTouchPinchMidY - textTouchPinchOriginY) / textTouchPinchScale;
+      panzoom.zoom(newScale, { animate: false });
+      panzoom.pan(newPanX, newPanY, { animate: false });
+      return;
+    }
+
+    if (e.touches.length !== 1 || !textTouchMode || textTouchMode === "pinch") return;
+
+    const sel = window.getSelection();
+    if (textTouchHadSelection || (sel && !sel.isCollapsed)) {
+      textTouchMode = null;
+      return;
+    }
+
+    const t = e.touches[0];
+    const dist = Math.hypot(t.clientX - textTouchStartX, t.clientY - textTouchStartY);
+
+    if (textTouchMode === "pending" || textTouchMode === "box-tap") {
+      const elapsed = Date.now() - textTouchStartTime;
+      // If user held still >= 350ms, let iOS native long-press text selection take over
+      if (elapsed >= 350) {
+        textTouchMode = null;
+        return;
+      }
+      if (dist < 10) return;
+
+      // Quick 1-finger swipe -> smooth pan
+      e.preventDefault();
+      textTouchMode = "pan";
+      textTouchBoxId = null;
+      textTouchStartX = t.clientX;
+      textTouchStartY = t.clientY;
+      const curPan = panzoom.getPan();
+      textTouchPanOriginX = curPan.x;
+      textTouchPanOriginY = curPan.y;
+      return;
+    }
+
+    if (textTouchMode === "pan") {
+      e.preventDefault();
+      const scale = panzoom.getScale();
+      const dx = (t.clientX - textTouchStartX) / scale;
+      const dy = (t.clientY - textTouchStartY) / scale;
+      panzoom.pan(textTouchPanOriginX + dx, textTouchPanOriginY + dy, { animate: false });
+    }
+  }
+
+  function handleTextModeTouchEnd(e) {
+    if (!isOcclusionModalOpen() || !docType || !panzoom || !isEditMode || activeTool !== "text") {
+      resetTextTouchState();
+      return;
+    }
+
+    if (textTouchMode === "pinch") {
+      if (e.touches.length >= 2) {
+        initTextTouchPinch(e.touches);
+      } else if (e.touches.length === 1) {
+        const t = e.touches[0];
+        textTouchMode = "pan";
+        textTouchStartX = t.clientX;
+        textTouchStartY = t.clientY;
+        const curPan = panzoom.getPan();
+        textTouchPanOriginX = curPan.x;
+        textTouchPanOriginY = curPan.y;
+      } else {
+        resetTextTouchState();
+      }
+      return;
+    }
+
+    if (e.touches.length === 0) {
+      const elapsed = Date.now() - textTouchStartTime;
+      const sel = window.getSelection();
+      const hasSel = Boolean(sel && !sel.isCollapsed);
+
+      if (textTouchMode === "box-tap" && textTouchBoxId && elapsed < 350 && !hasSel) {
+        selectedBoxes = [textTouchBoxId];
+        drawStoredBoxes();
+        showEditPanel();
+      } else if (textTouchMode === "pending" && elapsed < 350 && !hasSel) {
+        if (selectedBoxes.length > 0) occCloseEditPanel();
+      }
+      resetTextTouchState();
+    }
+  }
 
   function cancelTempInteraction() {
     if (tempNode) {
@@ -1972,6 +2333,7 @@
     if (
       e.target.closest("#occEditPanel") ||
       e.target.closest("#occRatingBasket") ||
+      e.target.closest("#occTextSelectionBar") ||
       e.target.closest("#occStudyStepper") ||
       e.target.closest("#occEmptyState")
     ) {
@@ -1981,6 +2343,17 @@
     const basket = document.getElementById("occRatingBasket");
     if (basket && basket.classList.contains("visible") && !e.target.closest(".occlusion-box")) {
       hideRatingBasket();
+    }
+
+    const clickedHandle = e.target.closest(".resize-handle");
+    const clickedBox = e.target.closest(".occlusion-box");
+    const overlay = document.getElementById("occOverlay");
+    const workspace = document.getElementById("occWorkspace");
+
+    // In Select Text mode, touch gestures (except resize handles) are handled by Touch Events
+    // so iOS Safari native long-press & selection handles are never disrupted.
+    if (isEditMode && activeTool === "text" && e.pointerType === "touch" && !clickedHandle) {
+      return;
     }
 
     if (e.pointerType === "touch") {
@@ -1994,11 +2367,6 @@
         return;
       }
     }
-
-    const clickedHandle = e.target.closest(".resize-handle");
-    const clickedBox = e.target.closest(".occlusion-box");
-    const overlay = document.getElementById("occOverlay");
-    const workspace = document.getElementById("occWorkspace");
 
     clickStartX = e.clientX;
     clickStartY = e.clientY;
@@ -2015,11 +2383,13 @@
 
     if (clickedHandle) {
       e.preventDefault();
+      const targetId = clickedHandle.dataset.id;
+      const bData = allBoxes.find(b => b.id === targetId);
+      if (!bData) return;
       saveStateForUndo();
       interactionMode = "resize";
       resizeHandleDir = clickedHandle.dataset.handle;
-      singleActionTarget = clickedHandle.dataset.id;
-      const bData = allBoxes.find(b => b.id === singleActionTarget);
+      singleActionTarget = targetId;
       boxStartLeft = parseFloat(bData.left);
       boxStartTop = parseFloat(bData.top);
       boxStartWidth = parseFloat(bData.width);
@@ -2027,14 +2397,33 @@
       return;
     }
 
-    if (activeTool === "pan" || e.button === 1 || isSpacebarHeld || (e.shiftKey && !clickedBox)) {
+    if (
+      activeTool === "pan" ||
+      e.button === 1 ||
+      (e.button === 2 && activeTool === "text") ||
+      isSpacebarHeld ||
+      (e.shiftKey && !clickedBox && activeTool !== "text")
+    ) {
       e.preventDefault();
       const curPan = panzoom.getPan();
       panOriginX = curPan.x;
       panOriginY = curPan.y;
       singleActionTarget = clickedBox ? clickedBox.dataset.id : null;
       interactionMode = "pan-canvas";
+      if (e.button === 2) suppressNextContextMenu = true;
       workspace.style.cursor = "grabbing";
+      return;
+    }
+
+    // Desktop mouse in Select Text mode: tap a box to edit/resize it, or drag on text to highlight
+    if (activeTool === "text") {
+      if (clickedBox && e.button === 0) {
+        singleActionTarget = clickedBox.dataset.id;
+        interactionMode = "text-box-click";
+      } else if (e.button === 0 && selectedBoxes.length > 0) {
+        singleActionTarget = null;
+        interactionMode = "text-empty-click";
+      }
       return;
     }
 
@@ -2087,11 +2476,12 @@
         return;
       }
 
+      const bData = allBoxes.find(b => b.id === boxId);
+      if (!bData) return;
       saveStateForUndo();
       selectedBoxes = [boxId];
       singleActionTarget = boxId;
       interactionMode = "move";
-      const bData = allBoxes.find(b => b.id === boxId);
       boxStartLeft = parseFloat(bData.left);
       boxStartTop = parseFloat(bData.top);
       boxStartWidth = parseFloat(bData.width);
@@ -2266,7 +2656,7 @@
         if (activeTouches.size >= 2) {
           initPinchPanState();
         } else if (activeTouches.size === 1) {
-          if (!isEditMode || activeTool === "pan") {
+          if (!isEditMode || activeTool === "pan" || activeTool === "text") {
             const rem = Array.from(activeTouches.values())[0];
             clickStartX = rem.x;
             clickStartY = rem.y;
@@ -2292,6 +2682,26 @@
     resizeHandleDir = null;
     singleActionTarget = null;
     if (workspace) workspace.style.cursor = isSpacebarHeld ? "grab" : "";
+
+    if (finishedMode === "text-box-click") {
+      const sel = window.getSelection();
+      const hasSel = Boolean(sel && !sel.isCollapsed);
+      if (!hasSel && targetId && Math.hypot(e.clientX - clickStartX, e.clientY - clickStartY) < 6) {
+        selectedBoxes = [targetId];
+        drawStoredBoxes();
+        showEditPanel();
+      }
+      return;
+    }
+
+    if (finishedMode === "text-empty-click") {
+      const sel = window.getSelection();
+      const hasSel = Boolean(sel && !sel.isCollapsed);
+      if (!hasSel && Math.hypot(e.clientX - clickStartX, e.clientY - clickStartY) < 6) {
+        if (selectedBoxes.length > 0) occCloseEditPanel();
+      }
+      return;
+    }
 
     if (finishedMode === "pan-canvas") {
       if (Math.hypot(e.clientX - clickStartX, e.clientY - clickStartY) < 8) {
@@ -2424,8 +2834,11 @@
     } else {
       document.getElementById("occPanelStats").innerText = `${selectedBoxes.length} Boxes Selected`;
       hintBox.value = "";
-      document.getElementById("occEditGroup").value = "";
-      highlightQuickGroupChip(null);
+      const selObjs = selectedBoxes.map(id => allBoxes.find(b => b.id === id)).filter(Boolean);
+      const groups = new Set(selObjs.map(b => b.group || ""));
+      const sharedGroup = groups.size === 1 ? Array.from(groups)[0] : "";
+      document.getElementById("occEditGroup").value = sharedGroup;
+      highlightQuickGroupChip(sharedGroup || null);
     }
   }
 
@@ -2605,6 +3018,234 @@
     notify(`Created ${newBoxesCount} boxes`);
   };
 
+  // --- 8B. PDF SELECTABLE TEXT LAYER & PHRASE-TO-BOX OCCLUSION ---
+  let _occTextMeasureCtx = null;
+
+  async function renderPdfTextLayer(page, viewport) {
+    const layer = document.getElementById("occTextLayer");
+    if (!layer) return;
+    layer.innerHTML = "";
+    if (!page || !viewport) return;
+
+    const targetPage = pageNum;
+    const textContent = await page.getTextContent();
+    if (pageNum !== targetPage) return;
+
+    if (!_occTextMeasureCtx) {
+      _occTextMeasureCtx = document.createElement("canvas").getContext("2d");
+    }
+
+    const frag = document.createDocumentFragment();
+    textContent.items.forEach(item => {
+      if (!item.str) return;
+      const tx = window.pdfjsLib.Util.transform(viewport.transform, item.transform);
+      const fontHeight = Math.hypot(tx[2], tx[3]) || Math.abs(tx[3]) || 12;
+      const spanFontSize = fontHeight * 0.88;
+      const angle = Math.atan2(tx[1], tx[0]);
+      const left = tx[4];
+      const top = tx[5] - fontHeight * 0.80;
+
+      const span = document.createElement("span");
+      span.textContent = item.str;
+      span.style.left = ((left / viewport.width) * 100).toFixed(4) + "%";
+      span.style.top = ((top / viewport.height) * 100).toFixed(4) + "%";
+      span.style.fontSize = spanFontSize.toFixed(2) + "px";
+
+      const targetW = item.width * viewport.scale;
+      let transformStr = "";
+      if (Math.abs(angle) > 0.01) {
+        transformStr += `rotate(${angle.toFixed(4)}rad) `;
+      }
+      if (targetW > 0 && _occTextMeasureCtx) {
+        _occTextMeasureCtx.font = `${spanFontSize}px sans-serif`;
+        const measuredW = _occTextMeasureCtx.measureText(item.str).width;
+        if (measuredW > 0) {
+          const scaleX = Math.max(0.4, Math.min(2.5, targetW / measuredW));
+          transformStr += `scaleX(${scaleX.toFixed(4)})`;
+        }
+      }
+      if (transformStr) span.style.transform = transformStr.trim();
+      frag.appendChild(span);
+    });
+
+    layer.appendChild(frag);
+  }
+
+  function getNextAutoSentenceGroup() {
+    const used = new Set(
+      allBoxes
+        .filter(b => b.page === pageNum && b.boxType !== "deleted" && b.group)
+        .map(b => String(b.group).trim().toUpperCase())
+    );
+    let idx = 1;
+    while (used.has("S" + idx)) idx++;
+    return "S" + idx;
+  }
+
+  function hideTextSelectionBar() {
+    const bar = document.getElementById("occTextSelectionBar");
+    if (bar) bar.classList.remove("visible");
+  }
+
+  window.clearTextSelection = function () {
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) {
+      try { sel.removeAllRanges(); } catch (_) {}
+    }
+    hideTextSelectionBar();
+  };
+
+  function updateTextSelectionBar() {
+    if (!isOcclusionModalOpen() || !isEditMode || activeTool !== "text") {
+      hideTextSelectionBar();
+      return;
+    }
+    const layer = document.getElementById("occTextLayer");
+    const sel = window.getSelection();
+    if (!layer || !sel || sel.isCollapsed || sel.rangeCount === 0) {
+      hideTextSelectionBar();
+      return;
+    }
+    const text = sel.toString().replace(/\s+/g, " ").trim();
+    if (!text) {
+      hideTextSelectionBar();
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    if (!layer.contains(range.commonAncestorContainer)) {
+      hideTextSelectionBar();
+      return;
+    }
+    if (selectedBoxes.length > 0) occCloseEditPanel();
+    const preview = document.getElementById("occTextSelectionPreview");
+    if (preview) preview.textContent = text.length > 42 ? `"${text.slice(0, 42)}…"` : `"${text}"`;
+    document.getElementById("occTextSelectionBar")?.classList.add("visible");
+  }
+
+  window.occCreateBoxesFromSelection = function () {
+    const layer = document.getElementById("occTextLayer");
+    const overlay = document.getElementById("occOverlay");
+    const sel = window.getSelection();
+    if (!layer || !overlay || !sel || sel.isCollapsed || sel.rangeCount === 0) return;
+
+    const range = sel.getRangeAt(0);
+    if (!layer.contains(range.commonAncestorContainer)) return;
+
+    const oRect = overlay.getBoundingClientRect();
+    if (!oRect.width || !oRect.height) return;
+
+    const rawRects = [];
+    const spans = layer.querySelectorAll("span");
+    spans.forEach(span => {
+      const textNode = span.firstChild;
+      if (!textNode || textNode.nodeType !== 3) return;
+      let intersects = false;
+      try { intersects = range.intersectsNode(textNode); } catch (_) { return; }
+      if (!intersects) return;
+
+      const str = textNode.nodeValue || "";
+      let start = 0;
+      if (textNode === range.startContainer) {
+        start = range.startOffset;
+      } else if (span === range.startContainer) {
+        start = range.startOffset > 0 ? str.length : 0;
+      }
+      let end = str.length;
+      if (textNode === range.endContainer) {
+        end = range.endOffset;
+      } else if (span === range.endContainer) {
+        end = range.endOffset > 0 ? str.length : 0;
+      }
+      if (start >= end) return;
+
+      // Trim leading/trailing whitespace so end-of-line spaces never stretch the box to the right margin
+      while (start < end && /\s/.test(str[start])) start++;
+      while (end > start && /\s/.test(str[end - 1])) end--;
+      if (start >= end) return;
+
+      const subRange = document.createRange();
+      subRange.setStart(textNode, start);
+      subRange.setEnd(textNode, end);
+      Array.from(subRange.getClientRects()).forEach(r => {
+        if (r.width < 1.5 || r.height < 1.5) return;
+        rawRects.push({
+          left: ((r.left - oRect.left) / oRect.width) * 100,
+          top: ((r.top - oRect.top) / oRect.height) * 100,
+          right: ((r.right - oRect.left) / oRect.width) * 100,
+          bottom: ((r.bottom - oRect.top) / oRect.height) * 100
+        });
+      });
+    });
+
+    rawRects.sort((a, b) => a.top - b.top || a.left - b.left);
+
+    if (rawRects.length === 0) return;
+
+    const mergedLines = [];
+    rawRects.forEach(r => {
+      const rH = r.bottom - r.top;
+      const rCenterY = (r.top + r.bottom) / 2;
+      let merged = false;
+      for (const line of mergedLines) {
+        const lH = line.bottom - line.top;
+        const lCenterY = (line.top + line.bottom) / 2;
+        const sameLine = Math.abs(rCenterY - lCenterY) <= Math.max(rH, lH) * 0.45;
+        const closeHoriz = r.left <= line.right + 4 && line.left <= r.right + 4;
+        if (sameLine && closeHoriz) {
+          line.left = Math.min(line.left, r.left);
+          line.top = Math.min(line.top, r.top);
+          line.right = Math.max(line.right, r.right);
+          line.bottom = Math.max(line.bottom, r.bottom);
+          merged = true;
+          break;
+        }
+      }
+      if (!merged) mergedLines.push({ ...r });
+    });
+
+    if (mergedLines.length === 0) return;
+
+    saveStateForUndo();
+    const sharedGroup = mergedLines.length > 1 ? getNextAutoSentenceGroup() : "";
+    const pX = 0.12;
+    const newIds = [];
+
+    mergedLines.forEach((line, idx) => {
+      const rawH = line.bottom - line.top;
+      const insetY = rawH * 0.06;
+      const leftPct = Math.max(0, line.left - pX);
+      const topPct = Math.max(0, line.top + insetY);
+      const widthPct = Math.min(100 - leftPct, (line.right - line.left) + pX * 2);
+      const heightPct = Math.max(0.6, Math.min(100 - topPct, rawH - insetY * 2));
+      const id = Date.now().toString() + idx + Math.random().toString(36).substr(2, 5);
+
+      allBoxes.push({
+        id,
+        page: pageNum,
+        left: leftPct.toFixed(2) + "%",
+        top: topPct.toFixed(2) + "%",
+        width: widthPct.toFixed(2) + "%",
+        height: heightPct.toFixed(2) + "%",
+        hint: "",
+        group: sharedGroup,
+        points: 0,
+        boxType: "occlusion"
+      });
+      newIds.push(id);
+    });
+
+    clearTextSelection();
+    selectedBoxes = newIds;
+    saveToLocal();
+    drawStoredBoxes();
+    showEditPanel();
+    notify(
+      mergedLines.length > 1
+        ? `Occluded ${mergedLines.length} lines (Group ${sharedGroup})`
+        : "Occluded selected phrase"
+    );
+  };
+
   // --- 9. INDEXEDDB, FILE LOAD, LIBRARY & GOOGLE SHEETS SYNC ---
   function ensureOccDbOpened() {
     if (db) return Promise.resolve(db);
@@ -2696,11 +3337,13 @@
         }));
         document.getElementById("occAddPageBtn").style.display = "flex";
         document.getElementById("occAutoBoxPill").style.display = "none";
+        document.getElementById("occ-tool-text").style.display = "none";
       } else {
         docType = "pdf";
         imagePages = [];
         document.getElementById("occAddPageBtn").style.display = "none";
         document.getElementById("occAutoBoxPill").style.display = "inline-flex";
+        document.getElementById("occ-tool-text").style.display = "inline-flex";
         let bufferToLoad = entry.data;
         if (bufferToLoad instanceof Blob) bufferToLoad = await bufferToLoad.arrayBuffer();
         pdfDoc = await window.pdfjsLib.getDocument(new Uint8Array(bufferToLoad)).promise;
@@ -2784,10 +3427,18 @@
     selectedBoxes = [];
     activeSearchHighlight = "";
 
+    clearTimeout(pdfCrispRenderTimer);
+    currentPdfViewport = null;
+    lastRenderedPdfScale = 1;
     const canvas = document.getElementById("occCanvas");
     const ctx = canvas.getContext("2d");
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    document.getElementById("occTextLayer").innerHTML = "";
     document.getElementById("occOverlay").innerHTML = "";
+    clearTextSelection();
+    suppressNextContextMenu = false;
+    resetTextTouchState();
+    document.getElementById("occStudioModal")?.classList.remove("occ-text-select-mode");
     document.getElementById("occContainer").style.display = "none";
     document.getElementById("occEmptyState").style.display = "flex";
 
@@ -3228,7 +3879,7 @@
     const workspace = document.getElementById("occWorkspace");
 
     // Initialize built-in zero-dependency pan/zoom controller
-    panzoom = createNativePanZoom(container);
+    panzoom = createNativePanZoom(container, scheduleCrispPdfRerender);
     workspace.addEventListener("wheel", panzoom.zoomWithWheel, { passive: false });
 
     document.querySelectorAll("#occStudioModal .occ-pill-nav, #occStudioModal .occ-insp-bottom").forEach(nav => {
@@ -3259,6 +3910,17 @@
     window.addEventListener("pointermove", handleWorkspacePointerMove, { passive: false });
     window.addEventListener("pointerup", handleWorkspacePointerUp);
     window.addEventListener("pointercancel", handleWorkspacePointerUp);
+    workspace.addEventListener("touchstart", handleTextModeTouchStart, { passive: false });
+    workspace.addEventListener("touchmove", handleTextModeTouchMove, { passive: false });
+    workspace.addEventListener("touchend", handleTextModeTouchEnd);
+    workspace.addEventListener("touchcancel", resetTextTouchState);
+    workspace.addEventListener("contextmenu", e => {
+      if (suppressNextContextMenu) {
+        e.preventDefault();
+        suppressNextContextMenu = false;
+      }
+    });
+    document.addEventListener("selectionchange", updateTextSelectionBar);
 
     document.getElementById("occEditHint").addEventListener("input", e => liveUpdateBox("hint", e.target.value));
     document.getElementById("occEditGroup").addEventListener("input", e => {
