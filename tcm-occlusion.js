@@ -1040,6 +1040,7 @@
               <div class="occ-pill active" id="occStudyFilterPill" onclick="occCycleStudyFilter()">🎯 Filter: All</div>
               <div class="occ-pill" id="occToggleRatingBtn" onclick="occToggleRatingMode()">⭐ Rate: OFF</div>
               <div class="occ-pill" id="occToggleShuffleBtn" onclick="occToggleShuffleMode()">🔀 Shuffle: OFF</div>
+              <div class="occ-pill" id="occToggleOrderBtn" onclick="occToggleRevealOrder()" title="Switch between strict Top-Down and Left-to-Right row order">⬇️ Order: Top-Down</div>
               <div class="occ-pill" onclick="occHideAll()">🙈 Reset Cover</div>
               <div class="occ-pill" onclick="occRevealAll()">👁️ Reveal All</div>
               <div class="occ-pill" onclick="occResetView()">🎯 Fit</div>
@@ -1174,6 +1175,7 @@
   let activeTool = "pan";
   let ratingEnabled = false;
   let shuffleEnabled = false;
+  let revealOrderMode = localStorage.getItem("tcm_occ_reveal_order") === "reading" ? "reading" : "top-down";
   let studyFilterMode = "all";
 
   const pageCache = new Map();
@@ -1866,6 +1868,24 @@
     updateStudyStepperLabel();
   }
 
+  function updateRevealOrderButton() {
+    const btn = document.getElementById("occToggleOrderBtn");
+    if (!btn) return;
+    const isReading = revealOrderMode === "reading";
+    btn.classList.toggle("active", isReading);
+    btn.innerText = isReading ? "➡️ Order: L→R" : "⬇️ Order: Top-Down";
+  }
+
+  window.occToggleRevealOrder = function () {
+    revealOrderMode = revealOrderMode === "top-down" ? "reading" : "top-down";
+    localStorage.setItem("tcm_occ_reveal_order", revealOrderMode);
+    updateRevealOrderButton();
+    if (currentTargetBoxId) {
+      const hidden = getRemainingHiddenBoxes();
+      if (hidden.length > 0) focusTargetBox(hidden[0]);
+    }
+  };
+
   window.occToggleShuffleMode = function () {
     shuffleEnabled = !shuffleEnabled;
     const btn = document.getElementById("occToggleShuffleBtn");
@@ -1902,7 +1922,12 @@
     return unrevealed.sort((a, b) => {
       const topA = parseFloat(a.top), topB = parseFloat(b.top);
       const leftA = parseFloat(a.left), leftB = parseFloat(b.left);
-      if (Math.abs(topA - topB) < 2.8) return leftA - leftB;
+      if (revealOrderMode === "reading") {
+        if (Math.abs(topA - topB) < 2.8) return leftA - leftB;
+        return topA - topB;
+      }
+      // Strict Top-Down: only tie-break left-to-right if two boxes sit on virtually the same baseline
+      if (Math.abs(topA - topB) < 0.35) return leftA - leftB;
       return topA - topB;
     });
   }
@@ -3877,6 +3902,8 @@
   function bindOcclusionStudioEvents() {
     const container = document.getElementById("occContainer");
     const workspace = document.getElementById("occWorkspace");
+
+    updateRevealOrderButton();
 
     // Initialize built-in zero-dependency pan/zoom controller
     panzoom = createNativePanZoom(container, scheduleCrispPdfRerender);
